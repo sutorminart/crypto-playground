@@ -1,0 +1,20 @@
+# Terraform secrets & state
+*.tfstate
+*.tfstate.backup
+*.tfvars
+.terraform/
+.terraform.lock.hcl
+
+# SSH Keys
+id_rsa
+id_ed25519
+*.pem
+
+# Kubernetes configs
+config
+admin.conf
+jwt.hex
+
+# OS junk
+.DS_Store
+Thumbs.db

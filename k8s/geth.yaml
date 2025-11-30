@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: geth
+spec:
+  serviceName: "geth"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: geth
+  template:
+    metadata:
+      labels:
+        app: geth
+    spec:
+      # !!! ВАЖНО: Используем сеть хоста, чтобы избежать проблем с провайдером !!!
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      
+      containers:
+        - name: geth
+          image: ethereum/client-go:stable
+          imagePullPolicy: IfNotPresent
+          command:
+            - geth
+            - --holesky
+            - --http
+            - --http.addr=0.0.0.0
+            - --http.vhosts=*
+            - --http.api=eth,net,engine,admin
+            - --authrpc.addr=0.0.0.0
+            - --authrpc.port=8551
+            - --authrpc.vhosts=*
+            - --authrpc.jwtsecret=/secrets/jwt.hex # Читаем из секрета
+            - --metrics
+            - --metrics.addr=0.0.0.0
+            - --metrics.port=6060
+          
+          # Монтируем диск и секрет
+          volumeMounts:
+            - name: data
+              mountPath: /root/.ethereum
+            - name: jwt
+              mountPath: /secrets
+              readOnly: true
+          
+          # Проверка здоровья (Liveness Probe)
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8545
+            initialDelaySeconds: 60
+            periodSeconds: 20
+
+      volumes:
+        - name: jwt
+          secret:
+            secretName: jwt-secret
+
+  # Запрос диска (Persistent Volume)
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ "ReadWriteOnce" ]
+        # Используем локальный диск (Local Path Provisioner, встроен в K3s)
+        storageClassName: "local-path"
+        resources:
+          requests:
+            storage: 50Gi # Для тестнета хватит

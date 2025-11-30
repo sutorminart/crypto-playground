@@ -1,0 +1,58 @@
+---
+- name: Установка кластера K3s
+  hosts: ethereum
+  become: yes
+  vars:
+    # Версия K3s
+    k3s_version: "v1.28.5+k3s1"
+    # Отключаем Traefik (ingress), так как будем использовать HostPort для P2P
+    # Делаем kubeconfig доступным для чтения
+    k3s_exec_args: "--disable traefik --write-kubeconfig-mode 644"
+
+  tasks:
+    - name: Скачивание и запуск скрипта установки K3s
+      shell: |
+        curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_version }}" sh -s - {{ k3s_exec_args }}
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Проверка, что K3s запустился
+      service:
+        name: k3s
+        state: started
+        enabled: yes
+
+    - name: Ожидание готовности ноды
+      shell: k3s kubectl get nodes
+      register: nodes_out
+      until: nodes_out.rc == 0
+      retries: 10
+      delay: 5
+
+    - name: Вывод статуса нод
+      debug:
+        var: nodes_out.stdout_lines
+
+    # --- Настройка удобного доступа для пользователя devops ---
+    - name: Создание папки .kube
+      file:
+        path: /home/devops/.kube
+        state: directory
+        owner: devops
+        group: devops
+        mode: '0755'
+
+    - name: Копирование конфига
+      copy:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: /home/devops/.kube/config
+        remote_src: yes
+        owner: devops
+        group: devops
+        mode: '0600'
+
+    - name: Добавление переменной окружения в .bashrc
+      lineinfile:
+        path: /home/devops/.bashrc
+        line: 'export KUBECONFIG=~/.kube/config'
+        create: yes

@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: geth-metrics
+  namespace: default
+  labels:
+    app: geth
+    release: monitoring
+spec:
+  selector:
+    app: geth
+  ports:
+    - name: metrics
+      port: 6060
+      targetPort: 6060
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: geth-monitor
+  namespace: default
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: geth
+  endpoints:
+    - port: metrics
+      interval: 15s
+      path: /debug/metrics/prometheus
+  namespaceSelector:
+    matchNames:
+      - default
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lighthouse-metrics
+  namespace: default
+  labels:
+    app: lighthouse
+    release: monitoring
+spec:
+  selector:
+    app: lighthouse
+  ports:
+    - name: metrics
+      port: 5054
+      targetPort: 5054
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: lighthouse-monitor
+  namespace: default
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: lighthouse
+  endpoints:
+    - port: metrics
+      interval: 15s
+  namespaceSelector:
+    matchNames:
+      - default

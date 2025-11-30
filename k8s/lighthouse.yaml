@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: lighthouse
+spec:
+  serviceName: "lighthouse"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lighthouse
+  template:
+    metadata:
+      labels:
+        app: lighthouse
+    spec:
+      # Используем сеть хоста (обходим NAT и проблемы провайдера)
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      
+      containers:
+        - name: lighthouse
+          image: sigp/lighthouse:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - lighthouse
+            - bn
+            - --network=holesky
+            # Geth и Lighthouse "видят" друг друга на localhost, так как сеть общая
+            - --execution-endpoint=http://127.0.0.1:8551
+            - --execution-jwt=/secrets/jwt.hex
+            - --http
+            - --http-address=0.0.0.0
+            # !!! ГЛАВНОЕ ИЗМЕНЕНИЕ: Разрешаем старт с нуля !!!
+            - --allow-insecure-genesis-sync
+            - --metrics
+            - --metrics-address=0.0.0.0
+            - --metrics-port=5054
+            - --metrics-allow-origin=*
+          
+          volumeMounts:
+            - name: data
+              mountPath: /root/.lighthouse
+            - name: jwt
+              mountPath: /secrets
+              readOnly: true
+            # volume для конфига удален, так как файла нет
+
+      volumes:
+        - name: jwt
+          secret:
+            secretName: jwt-secret
+
+  # Запрос диска для базы данных
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ "ReadWriteOnce" ]
+        storageClassName: "local-path"
+        resources:
+          requests:
+            storage: 50Gi
